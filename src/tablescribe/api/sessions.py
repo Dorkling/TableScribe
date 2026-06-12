@@ -1,0 +1,150 @@
+"""Session lifecycle endpoints: create, events, finalize, status, transcript."""
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session as DbSession
+
+from tablescribe.api.deps import get_db, require_token
+from tablescribe.models import (
+    Campaign,
+    Event,
+    Player,
+    Session,
+    SessionStatus,
+    Track,
+    TrackKind,
+    Utterance,
+)
+from tablescribe.pipeline.runner import enqueue_pipeline
+from tablescribe.schemas import (
+    EventIn,
+    EventOut,
+    SessionCreate,
+    SessionOut,
+    UtteranceOut,
+    UtterancePatch,
+)
+
+router = APIRouter(prefix="/api", dependencies=[Depends(require_token)])
+
+
+def get_session_or_404(db: DbSession, session_id: int) -> Session:
+    session = db.get(Session, session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return session
+
+
+@router.post("/sessions", response_model=SessionOut)
+def create_session(body: SessionCreate, db: DbSession = Depends(get_db)) -> Session:
+    if db.get(Campaign, body.campaign_id) is None:
+        raise HTTPException(status_code=404, detail="Campaign not found")
+    session = Session(
+        campaign_id=body.campaign_id,
+        title=body.title,
+        notes_text=body.notes_text,
+        started_at=body.started_at,
+    )
+    db.add(session)
+    db.commit()
+    db.refresh(session)
+    return session
+
+
+@router.get("/sessions/{session_id}", response_model=SessionOut)
+def get_session(session_id: int, db: DbSession = Depends(get_db)) -> Session:
+    return get_session_or_404(db, session_id)
+
+
+@router.post("/sessions/{session_id}/events", response_model=list[EventOut])
+def add_events(
+    session_id: int, body: list[EventIn], db: DbSession = Depends(get_db)
+) -> list[Event]:
+    get_session_or_404(db, session_id)
+    events = [
+        Event(
+            session_id=session_id,
+            ts_ms=e.ts_ms,
+            source=e.source,
+            type=e.type,
+            actor_ref=e.actor_ref,
+            payload=e.payload,
+        )
+        for e in body
+    ]
+    db.add_all(events)
+    db.commit()
+    return events
+
+
+def validate_finalize(db: DbSession, session: Session) -> str | None:
+    """Return a human-readable reason the session cannot be finalized, or None if OK."""
+    tracks = db.scalars(select(Track).where(Track.session_id == session.id)).all()
+    speakerish = [t for t in tracks if t.kind in (TrackKind.speaker, TrackKind.operator_mic)]
+    mixed = [t for t in tracks if t.kind == TrackKind.mixed]
+    if speakerish:
+        return None
+    if not mixed:
+        return (
+            "Session has no audio: upload one or more speaker/operator_mic tracks, "
+            "or one mixed track plus speaking events."
+        )
+    if len(mixed) > 1:
+        return f"Session has {len(mixed)} mixed tracks; exactly one is required."
+    has_speaking = (
+        db.scalars(
+            select(Event).where(Event.session_id == session.id, Event.type == "speaking").limit(1)
+        ).first()
+        is not None
+    )
+    if not has_speaking:
+        return (
+            "Session has a mixed track but no speaking events; upload a speaking-events "
+            "log so speech can be attributed."
+        )
+    return None
+
+
+@router.post("/sessions/{session_id}/finalize", response_model=SessionOut)
+def finalize_session(session_id: int, db: DbSession = Depends(get_db)) -> Session:
+    session = get_session_or_404(db, session_id)
+    if session.status == SessionStatus.processing:
+        raise HTTPException(status_code=409, detail="Session is already processing")
+    reason = validate_finalize(db, session)
+    if reason is not None:
+        raise HTTPException(status_code=422, detail=reason)
+    session.status = SessionStatus.processing
+    enqueue_pipeline(db, session.id)
+    db.commit()
+    db.refresh(session)
+    return session
+
+
+@router.get("/sessions/{session_id}/transcript", response_model=list[UtteranceOut])
+def get_transcript(session_id: int, db: DbSession = Depends(get_db)) -> list[Utterance]:
+    get_session_or_404(db, session_id)
+    return list(
+        db.scalars(
+            select(Utterance).where(Utterance.session_id == session_id).order_by(Utterance.t0_ms)
+        )
+    )
+
+
+@router.patch("/utterances/{utterance_id}", response_model=UtteranceOut)
+def reassign_utterance(
+    utterance_id: int, body: UtterancePatch, db: DbSession = Depends(get_db)
+) -> Utterance:
+    utterance = db.get(Utterance, utterance_id)
+    if utterance is None:
+        raise HTTPException(status_code=404, detail="Utterance not found")
+    if body.player_id is not None:
+        player = db.get(Player, body.player_id)
+        if player is None:
+            raise HTTPException(status_code=404, detail="Player not found")
+        utterance.player_id = player.id
+        utterance.speaker_label = player.display_name
+    else:
+        utterance.player_id = None
+    db.commit()
+    db.refresh(utterance)
+    return utterance

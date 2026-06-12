@@ -41,6 +41,16 @@ src = ["src", "tests", "helper/src"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B"]
 
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = [
+    "fastapi.Depends",
+    "fastapi.Form",
+    "fastapi.Header",
+    "fastapi.Query",
+    "fastapi.File",
+    "fastapi.Body",
+]
+
 [tool.pytest.ini_options]
 testpaths = ["tests", "helper/tests"]
 addopts = "-q"

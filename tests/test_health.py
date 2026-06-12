@@ -1,10 +1,7 @@
 from fastapi.testclient import TestClient
 
-from tablescribe.app import create_app
 
-
-def test_health() -> None:
-    client = TestClient(create_app())
-    resp = client.get("/health")
+def test_health(anon_client: TestClient) -> None:
+    resp = anon_client.get("/health")
     assert resp.status_code == 200
     assert resp.json() == {"status": "ok"}

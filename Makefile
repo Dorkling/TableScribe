@@ -12,7 +12,7 @@ fixtures:
 	uv run python tests/make_fixtures.py
 
 dev:
-	uv run uvicorn tablescribe.app:app --reload
+	uv run uvicorn tablescribe.app:create_app --factory --reload
 
 fmt:
 	uv run ruff format .
