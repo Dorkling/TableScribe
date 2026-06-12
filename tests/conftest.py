@@ -1,3 +1,4 @@
+import os
 from collections.abc import Callable
 from pathlib import Path
 
@@ -10,6 +11,10 @@ from tablescribe.config import Settings
 
 TOKEN = "test-token"
 
+# Tests default to the fastest whisper model; thresholds in the golden tests
+# are calibrated against imperfect transcription either way (SPEC section 11).
+TEST_WHISPER_MODEL = os.environ.get("TABLESCRIBE_TEST_WHISPER_MODEL", "tiny")
+
 
 @pytest.fixture()
 def settings(tmp_path: Path) -> Settings:
@@ -19,7 +24,15 @@ def settings(tmp_path: Path) -> Settings:
         tablescribe_token=TOKEN,
         tablescribe_data_dir=data_dir,
         tablescribe_db_url=f"sqlite:///{(data_dir / 'test.db').as_posix()}",
+        whisper_model=TEST_WHISPER_MODEL,
     )
+
+
+@pytest.fixture()
+def stub_transcription(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No-op the heavy pipeline stages for tests that only exercise the state machine."""
+    monkeypatch.setattr("tablescribe.pipeline.transcribe.run", lambda db, sid, st: None)
+    monkeypatch.setattr("tablescribe.pipeline.attribution.assign.run", lambda db, sid, st: None)
 
 
 @pytest.fixture()

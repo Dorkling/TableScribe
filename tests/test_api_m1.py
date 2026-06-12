@@ -6,7 +6,9 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-WAV_BYTES = b"RIFF\x00\x00\x00\x00WAVEfmt "  # placeholder upload content for M1
+from helpers import make_wav_bytes
+
+WAV_BYTES = make_wav_bytes()
 
 
 def make_campaign(client: TestClient, name: str = "Curse of the Bone Throne") -> int:
@@ -110,7 +112,7 @@ def test_finalize_validation_failures(client: TestClient) -> None:
 
 
 def test_per_speaker_happy_path_with_stub_pipeline(
-    client: TestClient, run_worker: Callable[[], None]
+    client: TestClient, run_worker: Callable[[], None], stub_transcription: None
 ) -> None:
     campaign_id = make_campaign(client)
     player = add_player(client, campaign_id)
@@ -134,7 +136,9 @@ def test_per_speaker_happy_path_with_stub_pipeline(
     assert all(j["status"] == "done" for j in detail["jobs"])
 
 
-def test_mixed_mode_happy_path(client: TestClient, run_worker: Callable[[], None]) -> None:
+def test_mixed_mode_happy_path(
+    client: TestClient, run_worker: Callable[[], None], stub_transcription: None
+) -> None:
     campaign_id = make_campaign(client)
     add_player(client, campaign_id, discord_user_id="111")
     session_id = make_session(client, campaign_id)
