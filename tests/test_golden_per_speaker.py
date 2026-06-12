@@ -10,33 +10,17 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from helpers import attribution_coverage, ensure_fixtures, load_manifest
+from helpers import (
+    attribution_coverage,
+    ensure_fixtures,
+    load_manifest,
+    setup_campaign_from_manifest,
+)
 
 
 @pytest.fixture(scope="session")
 def fixture_dir() -> Path:
     return ensure_fixtures()
-
-
-def setup_campaign_from_manifest(client: TestClient, manifest: dict) -> tuple[int, dict[str, int]]:
-    """Create campaign + roster; return (campaign_id, player_id by speaker key)."""
-    resp = client.post(
-        "/api/campaigns",
-        json={"name": "Curse of the Bone Throne", "glossary_text": manifest["glossary"]},
-    )
-    campaign_id = resp.json()["id"]
-    roster = [
-        {
-            "display_name": s["player_name"],
-            "character_name": s["character_name"],
-            "discord_user_id": s["user_id"],
-            "is_gm": s["is_gm"],
-        }
-        for s in manifest["speakers"]
-    ]
-    players = client.post(f"/api/campaigns/{campaign_id}/players", json=roster).json()
-    by_speaker = {s["key"]: p["id"] for s, p in zip(manifest["speakers"], players, strict=True)}
-    return campaign_id, by_speaker
 
 
 def test_per_speaker_golden(

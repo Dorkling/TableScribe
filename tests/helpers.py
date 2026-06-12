@@ -33,6 +33,27 @@ def load_manifest() -> dict:
     return json.loads((FIXTURES_DIR / "manifest.json").read_text(encoding="utf-8"))
 
 
+def setup_campaign_from_manifest(client, manifest: dict) -> tuple[int, dict[str, int]]:
+    """Create campaign + roster; return (campaign_id, player_id by speaker key)."""
+    resp = client.post(
+        "/api/campaigns",
+        json={"name": "Curse of the Bone Throne", "glossary_text": manifest["glossary"]},
+    )
+    campaign_id = resp.json()["id"]
+    roster = [
+        {
+            "display_name": s["player_name"],
+            "character_name": s["character_name"],
+            "discord_user_id": s["user_id"],
+            "is_gm": s["is_gm"],
+        }
+        for s in manifest["speakers"]
+    ]
+    players = client.post(f"/api/campaigns/{campaign_id}/players", json=roster).json()
+    by_speaker = {s["key"]: p["id"] for s, p in zip(manifest["speakers"], players, strict=True)}
+    return campaign_id, by_speaker
+
+
 def word_midpoints(utterance: dict) -> list[tuple[str, float]]:
     """Approximate (word, midpoint_ms) pairs by spreading words evenly over the window."""
     words = utterance["text"].split()
