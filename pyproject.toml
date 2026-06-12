@@ -1,0 +1,49 @@
+[project]
+name = "tablescribe"
+version = "0.1.0"
+description = "TableScribe - RPG session recap tool"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "alembic==1.18.4",
+    "anthropic==0.109.1",
+    "fastapi==0.136.3",
+    "faster-whisper==1.2.1",
+    "httpx==0.28.1",
+    "jinja2==3.1.6",
+    "pydantic==2.13.4",
+    "pydantic-settings==2.14.1",
+    "python-multipart==0.0.32",
+    "sqlalchemy==2.0.50",
+    "uvicorn==0.49.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest==9.0.3",
+    "ruff==0.15.17",
+]
+
+[tool.uv]
+add-bounds = "exact"
+
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tablescribe"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests", "helper/src"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "helper/tests"]
+addopts = "-q"
+markers = [
+    "integration: tests that need a running server (excluded by default in make check)",
+]
