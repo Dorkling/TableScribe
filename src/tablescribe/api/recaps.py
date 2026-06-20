@@ -44,3 +44,12 @@ def download_recap(session_id: int, db: DbSession = Depends(get_db)) -> str:
     if recap is None:
         raise HTTPException(status_code=404, detail="No recap generated yet")
     return recap.markdown
+
+
+@router.get("/sessions/{session_id}/handout.md", response_class=PlainTextResponse)
+def download_handout(session_id: int, db: DbSession = Depends(get_db)) -> str:
+    get_session_or_404(db, session_id)
+    recap = latest_recap(db, session_id)
+    if recap is None or not recap.player_markdown:
+        raise HTTPException(status_code=404, detail="No player handout generated yet")
+    return recap.player_markdown

@@ -149,8 +149,14 @@ def recap_page(request: Request, session_id: int, db: DbSession = Depends(get_db
         select(Recap).where(Recap.session_id == session_id).order_by(desc(Recap.version)).limit(1)
     ).first()
     recap_md_json = json.dumps(recap.markdown if recap else None)
+    handout_md_json = json.dumps(recap.player_markdown if recap else None)
     return templates.TemplateResponse(
         request,
         "recap.html",
-        {"session": session, "recap": recap, "recap_md_json": recap_md_json},
+        {
+            "session": session,
+            "recap": recap,
+            "recap_md_json": recap_md_json,
+            "handout_md_json": handout_md_json,
+        },
     )

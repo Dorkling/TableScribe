@@ -166,6 +166,8 @@ class Recap(Base):
     session_id: Mapped[int] = mapped_column(ForeignKey("session.id"))
     version: Mapped[int] = mapped_column(Integer, default=1)
     markdown: Mapped[str] = mapped_column(Text)
+    # Spoiler-free player-facing handout derived from the full recap.
+    player_markdown: Mapped[str | None] = mapped_column(Text, nullable=True)
     model: Mapped[str] = mapped_column(String(255))
     token_usage: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

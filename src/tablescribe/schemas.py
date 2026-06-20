@@ -134,6 +134,7 @@ class RecapOut(ORMModel):
     session_id: int
     version: int
     markdown: str
+    player_markdown: str | None
     model: str
     token_usage: dict[str, Any] | None
     created_at: datetime

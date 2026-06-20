@@ -75,7 +75,9 @@ def test_prompt_contains_roster_glossary_markers_and_attributed_quote(
     timeline = build_fused_text(utterances, events, players_by_id)
 
     client = EchoClient()
-    markdown, usage = generate_recap(client, small_settings, campaign, players, session, timeline)
+    markdown, handout, usage = generate_recap(
+        client, small_settings, campaign, players, session, timeline
+    )
 
     # Echoed prompt == returned markdown.
     assert "Lena plays Mira Thorn." in markdown
@@ -85,8 +87,14 @@ def test_prompt_contains_roster_glossary_markers_and_attributed_quote(
     assert "treasure room discovered" in markdown
     # The known quote stays attributed to the right character/player.
     assert "Mira Thorn (Lena): We are NOT opening the sarcophagus." in markdown
+    # DM prep section is present in the full recap prompt.
+    assert "Loose Ends & Next-Session Prep" in markdown
     assert usage["input_tokens"] > 0
-    assert len(client.prompts) == 1  # single-pass, no chunking
+    # One recap call + one handout call, no chunking.
+    assert len(client.prompts) == 2
+    # The handout prompt is derived from the full recap and is spoiler-free.
+    assert "Player Recap" in handout
+    assert "spoiler-free" in handout
 
 
 def test_build_recap_prompt_has_all_sections(small_settings: Settings) -> None:
@@ -102,6 +110,7 @@ def test_build_recap_prompt_has_all_sections(small_settings: Settings) -> None:
         "## Loot and Rewards",
         "## Open Threads",
         "## Memorable Quotes",
+        "## Loose Ends & Next-Session Prep",
     ]:
         assert section in prompt
 
@@ -133,13 +142,17 @@ def test_chunking_fallback_runs_map_then_reduce(small_settings: Settings) -> Non
     assert estimate_tokens(timeline) > small_settings.recap_max_input_tokens
 
     client = EchoClient()
-    markdown, usage = generate_recap(client, small_settings, campaign, players, session, timeline)
+    markdown, handout, usage = generate_recap(
+        client, small_settings, campaign, players, session, timeline
+    )
 
     assert usage["map_calls"] >= 2  # multiple map summaries
-    assert len(client.prompts) == usage["map_calls"] + 1  # + the final reduce call
-    # The final (reduce) prompt is the full recap template with all sections.
-    assert "## Memorable Quotes" in client.prompts[-1]
+    # map calls + the reduce (recap) call + the handout call
+    assert len(client.prompts) == usage["map_calls"] + 2
+    # The reduce prompt is the full recap template with all sections.
+    assert "## Memorable Quotes" in client.prompts[-2]
     assert "## TL;DR" in markdown
+    assert "Player Recap" in handout
 
 
 def test_recap_run_persists_versioned_row(client, run_worker, monkeypatch, app, settings) -> None:
@@ -174,6 +187,8 @@ def test_recap_run_persists_versioned_row(client, run_worker, monkeypatch, app, 
     assert client.get(f"/api/sessions/{session_id}").json()["status"] == "ready"
     md = client.get(f"/api/sessions/{session_id}/recap.md").text
     assert "## TL;DR" in md
+    handout = client.get(f"/api/sessions/{session_id}/handout.md").text
+    assert "Player Recap" in handout
 
     # Regenerate bumps the version.
     client.post(f"/api/sessions/{session_id}/recap")

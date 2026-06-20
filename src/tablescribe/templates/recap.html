@@ -7,8 +7,13 @@
 <div class="panel">
   <p>
     <button onclick="regenerate()">Regenerate recap</button>
-    <a class="btn secondary" href="/api/sessions/{{ session.id }}/recap.md" download>Download .md</a>
-    {% if recap %}<span class="muted">version {{ recap.version }} · {{ recap.model }}</span>{% endif %}
+    {% if recap %}
+    <button class="secondary" id="viewFull" onclick="show('full')">DM recap</button>
+    {% if recap.player_markdown %}<button class="secondary" id="viewPlayer" onclick="show('player')">Player handout</button>{% endif %}
+    <a class="btn secondary" href="/api/sessions/{{ session.id }}/recap.md" download>Download recap</a>
+    {% if recap.player_markdown %}<a class="btn secondary" href="/api/sessions/{{ session.id }}/handout.md" download>Download handout</a>{% endif %}
+    <span class="muted">version {{ recap.version }} · {{ recap.model }}</span>
+    {% endif %}
   </p>
   <div id="err" class="error"></div>
   <div id="msg" class="ok"></div>
@@ -24,6 +29,7 @@
 <script>
 const SESSION_ID = {{ session.id }};
 const RECAP_MD = {{ recap_md_json|safe }};
+const HANDOUT_MD = {{ handout_md_json|safe }};
 
 // Minimal, self-contained markdown renderer (headings, bold, italics, lists,
 // blockquotes, paragraphs) — enough for the recap's fixed structure, no build step.
@@ -55,9 +61,12 @@ function renderMarkdown(md) {
   return html;
 }
 
-if (RECAP_MD !== null) {
-  document.getElementById("recap").innerHTML = renderMarkdown(RECAP_MD);
+function show(which) {
+  const md = which === "player" ? HANDOUT_MD : RECAP_MD;
+  if (md !== null) document.getElementById("recap").innerHTML = renderMarkdown(md);
 }
+
+if (RECAP_MD !== null) show("full");
 
 async function regenerate() {
   document.getElementById("err").textContent = "";

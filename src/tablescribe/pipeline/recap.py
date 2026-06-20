@@ -61,9 +61,34 @@ Unresolved hooks, cliffhangers, promises made, places not yet explored.
 ## Memorable Quotes
 Up to 6 short verbatim quotes with speaker attribution in the form
 "quote" - Character (Player). Choose genuinely funny or dramatic moments.
+## Loose Ends & Next-Session Prep
+A DM-facing checklist: unresolved hooks to follow up, NPCs or factions likely
+to react, questions the players raised that need answers, and anything the GM
+should prepare before the next session. Bullet points, practical and specific.
 
 Do not invent events that are not supported by the timeline. If attribution
 of an important line is uncertain, phrase around it rather than guessing.
+"""
+
+PLAYER_HANDOUT_TEMPLATE = """\
+Below is a full session recap for a tabletop RPG campaign, written for the GM
+and containing GM-facing prep notes.
+
+CAMPAIGN: {campaign_name}
+
+FULL RECAP:
+{recap}
+
+Rewrite this as a short, spoiler-free recap to hand to the players. Keep it in
+past tense and in-world. Requirements:
+- Start with the heading "# {session_title} - Player Recap".
+- Include a "## The Story So Far" narrative (150 to 350 words) and a
+  "## Where We Left Off" section of 2 to 4 bullets.
+- Refer to characters by character name.
+- Remove anything GM-only: drop the "Loose Ends & Next-Session Prep" section
+  entirely, and omit secrets, unrevealed NPC motives, or hidden information the
+  players have not learned in the fiction.
+- Do not invent anything not present in the recap.
 """
 
 MAP_PROMPT_TEMPLATE = """\
@@ -185,8 +210,13 @@ def generate_recap(
     players: list[Player],
     session: Session,
     timeline: str,
-) -> tuple[str, dict[str, Any]]:
+) -> tuple[str, str, dict[str, Any]]:
+    """Return (full_recap_markdown, player_handout_markdown, token_usage)."""
     total_usage = {"input_tokens": 0, "output_tokens": 0, "map_calls": 0}
+
+    def account(usage: dict[str, int]) -> None:
+        total_usage["input_tokens"] += usage["input_tokens"]
+        total_usage["output_tokens"] += usage["output_tokens"]
 
     if estimate_tokens(timeline) > settings.recap_max_input_tokens:
         max_chars = settings.recap_max_input_tokens * 4
@@ -197,17 +227,23 @@ def generate_recap(
             )
             summary, usage = call_model(client, settings.recap_model, map_prompt)
             summaries.append(summary)
-            total_usage["input_tokens"] += usage["input_tokens"]
-            total_usage["output_tokens"] += usage["output_tokens"]
+            account(usage)
             total_usage["map_calls"] += 1
         timeline = "\n\n".join(summaries)
 
     prompt = build_recap_prompt(campaign, players, session, timeline)
     markdown, usage = call_model(client, settings.recap_model, prompt)
-    total_usage["input_tokens"] += usage["input_tokens"]
-    total_usage["output_tokens"] += usage["output_tokens"]
+    account(usage)
+
+    # Derive the spoiler-free player handout from the full recap (one extra call).
+    handout_prompt = PLAYER_HANDOUT_TEMPLATE.format(
+        campaign_name=campaign.name, session_title=session.title, recap=markdown
+    )
+    handout, usage = call_model(client, settings.recap_model, handout_prompt)
+    account(usage)
+
     total_usage["prompt_version"] = PROMPT_VERSION
-    return markdown, total_usage
+    return markdown, handout, total_usage
 
 
 def run(db: DbSession, session_id: int, settings: Settings) -> None:
@@ -217,7 +253,9 @@ def run(db: DbSession, session_id: int, settings: Settings) -> None:
     timeline = fused_path(settings.tablescribe_data_dir, session_id).read_text(encoding="utf-8")
 
     client = get_client(settings)
-    markdown, token_usage = generate_recap(client, settings, campaign, players, session, timeline)
+    markdown, handout, token_usage = generate_recap(
+        client, settings, campaign, players, session, timeline
+    )
 
     latest = db.scalar(select(func.max(Recap.version)).where(Recap.session_id == session_id))
     db.add(
@@ -225,6 +263,7 @@ def run(db: DbSession, session_id: int, settings: Settings) -> None:
             session_id=session_id,
             version=(latest or 0) + 1,
             markdown=markdown,
+            player_markdown=handout,
             model=settings.recap_model,
             token_usage=token_usage,
         )
