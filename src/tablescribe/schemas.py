@@ -17,6 +17,10 @@ class CampaignCreate(BaseModel):
     glossary_text: str = ""
 
 
+class GlossaryUpdate(BaseModel):
+    glossary_text: str = ""
+
+
 class PlayerIn(BaseModel):
     id: int | None = None  # present = update existing roster entry
     display_name: str

@@ -5,7 +5,13 @@ from sqlalchemy.orm import Session
 
 from tablescribe.api.deps import get_db, require_token
 from tablescribe.models import Campaign, Player
-from tablescribe.schemas import CampaignCreate, CampaignOut, PlayerIn, PlayerOut
+from tablescribe.schemas import (
+    CampaignCreate,
+    CampaignOut,
+    GlossaryUpdate,
+    PlayerIn,
+    PlayerOut,
+)
 
 router = APIRouter(prefix="/api/campaigns", dependencies=[Depends(require_token)])
 
@@ -29,6 +35,17 @@ def get_campaign_or_404(db: Session, campaign_id: int) -> Campaign:
 @router.get("/{campaign_id}", response_model=CampaignOut)
 def get_campaign(campaign_id: int, db: Session = Depends(get_db)) -> Campaign:
     return get_campaign_or_404(db, campaign_id)
+
+
+@router.post("/{campaign_id}/glossary", response_model=CampaignOut)
+def update_glossary(
+    campaign_id: int, body: GlossaryUpdate, db: Session = Depends(get_db)
+) -> Campaign:
+    campaign = get_campaign_or_404(db, campaign_id)
+    campaign.glossary_text = body.glossary_text
+    db.commit()
+    db.refresh(campaign)
+    return campaign
 
 
 @router.post("/{campaign_id}/players", response_model=list[PlayerOut])

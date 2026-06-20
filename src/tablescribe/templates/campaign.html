@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}{{ campaign.name }} - TableScribe{% endblock %}
+{% block content %}
+<p class="muted"><a href="/">&larr; Campaigns</a></p>
+<h1>{{ campaign.name }}</h1>
+
+<div class="panel">
+  <h2>Roster</h2>
+  <div id="rosterErr" class="error"></div>
+  <table>
+    <thead>
+      <tr><th>Player</th><th>Character</th><th>Discord user ID</th><th>VTT username</th><th>GM</th><th>Ignore</th></tr>
+    </thead>
+    <tbody id="rosterBody">
+      {% for p in players %}
+      <tr data-id="{{ p.id }}">
+        <td><input type="text" class="f-display_name" value="{{ p.display_name }}"></td>
+        <td><input type="text" class="f-character_name" value="{{ p.character_name }}"></td>
+        <td><input type="text" class="f-discord_user_id" value="{{ p.discord_user_id or '' }}"></td>
+        <td><input type="text" class="f-vtt_username" value="{{ p.vtt_username or '' }}"></td>
+        <td><input type="checkbox" class="f-is_gm" {% if p.is_gm %}checked{% endif %}></td>
+        <td><input type="checkbox" class="f-ignore" {% if p.ignore %}checked{% endif %}></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p>
+    <button class="secondary" onclick="addRow()">+ Add player</button>
+    <button onclick="saveRoster()">Save roster</button>
+    <span id="rosterMsg" class="ok"></span>
+  </p>
+  <small class="hint">Set <em>Ignore</em> for music bots / non-player voices. Discord user ID is needed for mixed-audio attribution.</small>
+</div>
+
+<div class="panel">
+  <h2>Glossary</h2>
+  <textarea id="glossary">{{ campaign.glossary_text }}</textarea>
+  <p><button onclick="saveGlossary()">Save glossary</button> <span id="glossMsg" class="ok"></span></p>
+</div>
+
+<div class="panel">
+  <h2>Sessions</h2>
+  {% if sessions %}
+  <table>
+    <thead><tr><th>Title</th><th>Status</th><th>Created</th><th></th></tr></thead>
+    <tbody>
+      {% for s in sessions %}
+      <tr>
+        <td>{{ s.title }}</td>
+        <td><span class="badge {{ s.status }}">{{ s.status }}</span></td>
+        <td class="muted">{{ s.created_at.strftime("%Y-%m-%d") }}</td>
+        <td><a href="/sessions/{{ s.id }}">Open</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">No sessions yet.</p>{% endif %}
+  <p><a class="btn" href="/campaigns/{{ campaign.id }}/new-session">+ New session</a></p>
+</div>
+
+{% block scripts %}
+<script>
+const CAMPAIGN_ID = {{ campaign.id }};
+
+function addRow() {
+  const tr = document.createElement("tr");
+  tr.innerHTML = `
+    <td><input type="text" class="f-display_name"></td>
+    <td><input type="text" class="f-character_name"></td>
+    <td><input type="text" class="f-discord_user_id"></td>
+    <td><input type="text" class="f-vtt_username"></td>
+    <td><input type="checkbox" class="f-is_gm"></td>
+    <td><input type="checkbox" class="f-ignore"></td>`;
+  document.getElementById("rosterBody").appendChild(tr);
+}
+
+async function saveRoster() {
+  document.getElementById("rosterErr").textContent = "";
+  document.getElementById("rosterMsg").textContent = "";
+  const rows = [...document.querySelectorAll("#rosterBody tr")];
+  const payload = [];
+  for (const tr of rows) {
+    const get = (c) => tr.querySelector(".f-" + c);
+    const name = get("display_name").value.trim();
+    if (!name) continue;
+    const entry = {
+      display_name: name,
+      character_name: get("character_name").value.trim(),
+      discord_user_id: get("discord_user_id").value.trim() || null,
+      vtt_username: get("vtt_username").value.trim() || null,
+      is_gm: get("is_gm").checked,
+      ignore: get("ignore").checked,
+    };
+    if (tr.dataset.id) entry.id = parseInt(tr.dataset.id);
+    payload.push(entry);
+  }
+  try {
+    await api("POST", `/api/campaigns/${CAMPAIGN_ID}/players`, payload);
+    window.location.reload();
+  } catch (e) { document.getElementById("rosterErr").textContent = e.message; }
+}
+
+async function saveGlossary() {
+  document.getElementById("glossMsg").textContent = "";
+  try {
+    await api("POST", `/api/campaigns/${CAMPAIGN_ID}/glossary`, {
+      glossary_text: document.getElementById("glossary").value
+    });
+    document.getElementById("glossMsg").textContent = "Saved.";
+  } catch (e) { document.getElementById("rosterErr").textContent = e.message; }
+}
+</script>
+{% endblock %}
+{% endblock %}

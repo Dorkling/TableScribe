@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% block title %}New session - {{ campaign.name }}{% endblock %}
+{% block content %}
+<p class="muted"><a href="/campaigns/{{ campaign.id }}">&larr; {{ campaign.name }}</a></p>
+<h1>New session</h1>
+<div id="err" class="error"></div>
+
+<div class="panel">
+  <h2>Details</h2>
+  <div class="row">
+    <div style="flex:2"><label for="title">Title</label><input type="text" id="title" placeholder="Session 7: The Crypt of Vael"></div>
+  </div>
+  <p><label for="notes">GM notes (optional)</label><textarea id="notes" placeholder="The party is hunting the Sunblade..."></textarea></p>
+</div>
+
+<div class="panel">
+  <h2>Audio tracks</h2>
+  <small class="hint">Either upload one track per speaker (and/or an operator mic), <em>or</em> one mixed track plus a speaking-events log below.</small>
+  <div id="tracks"></div>
+  <p><button class="secondary" onclick="addTrack()">+ Add track</button></p>
+</div>
+
+<div class="panel">
+  <h2>Speaking events (mixed mode)</h2>
+  <small class="hint">Paste a JSON array of speaking events (Discord SPEAKING_START/STOP). Leave empty for per-speaker mode.</small>
+  <textarea id="events" placeholder='[{"ts_ms": 1000, "type": "speaking", "payload": {"user_id": "123", "state": "start"}}]'></textarea>
+</div>
+
+<div class="panel">
+  <h2>Markers</h2>
+  <div id="markers"></div>
+  <div class="row" style="align-items:flex-end">
+    <div style="flex:2"><label for="mlabel">Label</label><input type="text" id="mlabel" placeholder="combat starts"></div>
+    <div><label for="mtime">Time (mm:ss)</label><input type="text" id="mtime" placeholder="14:32"></div>
+    <div style="flex:0"><button class="secondary" onclick="addMarker()">Add</button></div>
+  </div>
+  <ul id="markerList"></ul>
+</div>
+
+<p><button onclick="createAndFinalize()">Create &amp; finalize</button></p>
+
+{% block scripts %}
+<script>
+const CAMPAIGN_ID = {{ campaign.id }};
+const PLAYERS = {{ players_json|safe }};
+const markers = [];
+
+function trackHtml() {
+  const opts = PLAYERS.map(p => `<option value="${p.id}">${p.display_name}${p.character_name ? " ("+p.character_name+")" : ""}</option>`).join("");
+  return `
+    <div class="track-row">
+      <input type="file" class="t-file" accept="audio/*">
+      <select class="t-kind" onchange="togglePlayer(this)">
+        <option value="speaker">speaker</option>
+        <option value="mixed">mixed</option>
+        <option value="operator_mic">operator_mic</option>
+      </select>
+      <select class="t-player">${opts}</select>
+      <button class="secondary" onclick="this.parentElement.remove()">&times;</button>
+    </div>`;
+}
+function addTrack() {
+  const div = document.createElement("div");
+  div.innerHTML = trackHtml();
+  document.getElementById("tracks").appendChild(div.firstElementChild);
+}
+function togglePlayer(sel) {
+  const row = sel.closest(".track-row");
+  row.querySelector(".t-player").style.display = (sel.value === "mixed") ? "none" : "";
+}
+function addMarker() {
+  const label = document.getElementById("mlabel").value.trim();
+  const time = document.getElementById("mtime").value.trim();
+  const m = time.match(/^(\d+):(\d{1,2})$/);
+  if (!label || !m) { document.getElementById("err").textContent = "Marker needs a label and mm:ss time."; return; }
+  document.getElementById("err").textContent = "";
+  const ts_ms = (parseInt(m[1]) * 60 + parseInt(m[2])) * 1000;
+  markers.push({ ts_ms, label });
+  const li = document.createElement("li");
+  li.textContent = `${time} — ${label}`;
+  document.getElementById("markerList").appendChild(li);
+  document.getElementById("mlabel").value = "";
+  document.getElementById("mtime").value = "";
+}
+
+addTrack();
+
+async function createAndFinalize() {
+  const err = document.getElementById("err");
+  err.textContent = "";
+  const title = document.getElementById("title").value.trim();
+  if (!title) { err.textContent = "Title is required."; return; }
+
+  let events;
+  const eventsRaw = document.getElementById("events").value.trim();
+  try { events = eventsRaw ? JSON.parse(eventsRaw) : []; }
+  catch (e) { err.textContent = "Speaking events are not valid JSON: " + e.message; return; }
+  if (!Array.isArray(events)) { err.textContent = "Speaking events must be a JSON array."; return; }
+
+  try {
+    const session = await api("POST", "/api/sessions", {
+      campaign_id: CAMPAIGN_ID, title, notes_text: document.getElementById("notes").value
+    });
+
+    for (const row of document.querySelectorAll(".track-row")) {
+      const fileInput = row.querySelector(".t-file");
+      if (!fileInput.files.length) continue;
+      const fd = new FormData();
+      fd.append("file", fileInput.files[0]);
+      fd.append("kind", row.querySelector(".t-kind").value);
+      if (row.querySelector(".t-kind").value !== "mixed") {
+        fd.append("player_id", row.querySelector(".t-player").value);
+      }
+      await api("POST", `/api/sessions/${session.id}/tracks`, fd, true);
+    }
+
+    const allEvents = events.slice();
+    for (const m of markers) {
+      allEvents.push({ ts_ms: m.ts_ms, source: "manual", type: "marker", payload: { label: m.label } });
+    }
+    if (allEvents.length) {
+      await api("POST", `/api/sessions/${session.id}/events`, allEvents);
+    }
+
+    await api("POST", `/api/sessions/${session.id}/finalize`);
+    window.location = "/sessions/" + session.id;
+  } catch (e) { err.textContent = e.message; }
+}
+</script>
+{% endblock %}
+{% endblock %}

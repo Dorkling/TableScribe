@@ -1,9 +1,14 @@
 """FastAPI application factory."""
 
+from pathlib import Path
+
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 
 from tablescribe.config import Settings, get_settings
 from tablescribe.db import make_engine, make_session_factory, run_migrations
+
+STATIC_DIR = Path(__file__).parent / "static"
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -17,11 +22,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         make_engine(settings.tablescribe_db_url)
     )
 
-    from tablescribe.api import campaigns, sessions, uploads
+    from tablescribe.api import campaigns, recaps, sessions, ui, uploads
 
     application.include_router(campaigns.router)
     application.include_router(sessions.router)
     application.include_router(uploads.router)
+    application.include_router(recaps.router)
+    application.include_router(ui.router)
+    application.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
     @application.get("/health")
     def health() -> dict[str, str]:

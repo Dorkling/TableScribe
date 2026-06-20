@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}TableScribe{% endblock %}</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  {% if not hide_nav %}
+  <header class="topbar">
+    <a class="brand" href="/">TableScribe</a>
+    <span class="muted">RPG session recaps</span>
+    <span class="spacer"></span>
+    <form method="post" action="/logout" style="margin:0">
+      <button class="secondary" type="submit">Log out</button>
+    </form>
+  </header>
+  {% endif %}
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+  <script>
+    // Minimal fetch helper; the signed login cookie authenticates /api calls.
+    async function api(method, url, body, isForm) {
+      const opts = { method, credentials: "same-origin", headers: {} };
+      if (body !== undefined) {
+        if (isForm) { opts.body = body; }
+        else { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+      }
+      const res = await fetch(url, opts);
+      const text = await res.text();
+      let data = null;
+      try { data = text ? JSON.parse(text) : null; } catch (e) { data = text; }
+      if (!res.ok) {
+        const detail = (data && data.detail) ? data.detail : res.statusText;
+        throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+      }
+      return data;
+    }
+  </script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

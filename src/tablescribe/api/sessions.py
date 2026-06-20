@@ -8,6 +8,8 @@ from tablescribe.api.deps import get_db, require_token
 from tablescribe.models import (
     Campaign,
     Event,
+    Job,
+    JobStatus,
     Player,
     Session,
     SessionStatus,
@@ -115,6 +117,25 @@ def finalize_session(session_id: int, db: DbSession = Depends(get_db)) -> Sessio
         raise HTTPException(status_code=422, detail=reason)
     session.status = SessionStatus.processing
     enqueue_pipeline(db, session.id)
+    db.commit()
+    db.refresh(session)
+    return session
+
+
+@router.post("/sessions/{session_id}/retry", response_model=SessionOut)
+def retry_session(session_id: int, db: DbSession = Depends(get_db)) -> Session:
+    session = get_session_or_404(db, session_id)
+    if session.status != SessionStatus.failed:
+        raise HTTPException(status_code=409, detail="Only failed sessions can be retried")
+    failed = db.scalars(
+        select(Job)
+        .where(Job.session_id == session_id, Job.status == JobStatus.failed)
+        .order_by(Job.id.desc())
+    ).first()
+    if failed is None:
+        raise HTTPException(status_code=409, detail="No failed stage to retry from")
+    session.status = SessionStatus.processing
+    enqueue_pipeline(db, session_id, failed.stage)
     db.commit()
     db.refresh(session)
     return session

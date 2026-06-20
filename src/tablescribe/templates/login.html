@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% set hide_nav = true %}
+{% block title %}Log in - TableScribe{% endblock %}
+{% block content %}
+<div class="login-wrap panel">
+  <h1>TableScribe</h1>
+  <p class="muted">Enter the shared access token.</p>
+  {% if error %}<div class="flash error">{{ error }}</div>{% endif %}
+  <form method="post" action="/login">
+    <label for="token">Access token</label>
+    <input type="password" id="token" name="token" autofocus required>
+    <p><button type="submit">Enter</button></p>
+  </form>
+</div>
+{% endblock %}

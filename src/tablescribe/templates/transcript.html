@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Transcript - {{ session.title }}{% endblock %}
+{% block content %}
+<p class="muted"><a href="/sessions/{{ session.id }}">&larr; {{ session.title }}</a></p>
+<h1>Transcript</h1>
+
+<div class="panel">
+  <div class="row">
+    <div><label for="filter">Filter by speaker</label>
+      <select id="filter" onchange="render()"><option value="">All speakers</option></select>
+    </div>
+  </div>
+  <div id="err" class="error"></div>
+  <div id="list"></div>
+</div>
+
+{% block scripts %}
+<script>
+const SESSION_ID = {{ session.id }};
+const PLAYERS = {{ players_json|safe }};
+let utterances = [];
+
+function fmtTs(ms) {
+  const s = Math.floor(ms / 1000);
+  const p = (n) => String(n).padStart(2, "0");
+  return `${p(Math.floor(s/3600))}:${p(Math.floor(s%3600/60))}:${p(s%60)}`;
+}
+
+function playerOptions(selectedId) {
+  let html = `<option value="">— unknown —</option>`;
+  for (const p of PLAYERS) {
+    const label = p.is_gm ? `GM (${p.display_name})` : (p.character_name ? `${p.character_name} (${p.display_name})` : p.display_name);
+    html += `<option value="${p.id}" ${p.id === selectedId ? "selected" : ""}>${label}</option>`;
+  }
+  return html;
+}
+
+function render() {
+  const filter = document.getElementById("filter").value;
+  const list = document.getElementById("list");
+  list.innerHTML = "";
+  for (const u of utterances) {
+    if (filter && String(u.player_id) !== filter) continue;
+    const div = document.createElement("div");
+    div.className = "utterance" + (u.confidence < 0.99 ? " lowconf" : "");
+    const sel = `<select onchange="reassign(${u.id}, this.value)">${playerOptions(u.player_id)}</select>`;
+    div.innerHTML = `<span class="ts">${fmtTs(u.t0_ms)}</span>
+      <span class="body"><span class="speaker">${sel}</span>
+      ${u.confidence < 0.99 ? `<small class="hint">conf ${u.confidence.toFixed(2)}</small>` : ""}
+      <div>${escapeHtml(u.text)}</div></span>`;
+    list.appendChild(div);
+  }
+  if (!list.children.length) list.innerHTML = `<p class="muted">No utterances.</p>`;
+}
+
+function escapeHtml(s) {
+  const d = document.createElement("div"); d.textContent = s; return d.innerHTML;
+}
+
+async function reassign(id, value) {
+  document.getElementById("err").textContent = "";
+  try {
+    await api("PATCH", `/api/utterances/${id}`, { player_id: value ? parseInt(value) : null });
+    const u = utterances.find(x => x.id === id);
+    if (u) u.player_id = value ? parseInt(value) : null;
+  } catch (e) { document.getElementById("err").textContent = e.message; }
+}
+
+function fillFilter() {
+  const sel = document.getElementById("filter");
+  for (const p of PLAYERS) {
+    const o = document.createElement("option");
+    o.value = p.id; o.textContent = p.display_name;
+    sel.appendChild(o);
+  }
+}
+
+async function load() {
+  try {
+    utterances = await api("GET", `/api/sessions/${SESSION_ID}/transcript`);
+    fillFilter();
+    render();
+  } catch (e) { document.getElementById("err").textContent = e.message; }
+}
+load();
+</script>
+{% endblock %}
+{% endblock %}

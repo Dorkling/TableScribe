@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Campaigns - TableScribe{% endblock %}
+{% block content %}
+<h1>Campaigns</h1>
+
+<div class="panel">
+  <h2>Your campaigns</h2>
+  {% if campaigns %}
+  <table>
+    <thead><tr><th>Name</th><th>Created</th><th></th></tr></thead>
+    <tbody>
+      {% for c in campaigns %}
+      <tr>
+        <td>{{ c.name }}</td>
+        <td class="muted">{{ c.created_at.strftime("%Y-%m-%d") }}</td>
+        <td><a href="/campaigns/{{ c.id }}">Open</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">No campaigns yet. Create your first below.</p>
+  {% endif %}
+</div>
+
+<div class="panel">
+  <h2>New campaign</h2>
+  <div id="err" class="error"></div>
+  <div class="row">
+    <div style="flex:2"><label for="name">Name</label><input type="text" id="name" placeholder="Curse of the Bone Throne"></div>
+  </div>
+  <p><label for="glossary">Glossary (names &amp; terms, one per line or comma-separated)</label>
+  <textarea id="glossary" placeholder="Duskmere, Vael the Lich, Sunblade"></textarea></p>
+  <button onclick="createCampaign()">Create campaign</button>
+</div>
+
+{% block scripts %}
+<script>
+async function createCampaign() {
+  document.getElementById("err").textContent = "";
+  const name = document.getElementById("name").value.trim();
+  if (!name) { document.getElementById("err").textContent = "Name is required."; return; }
+  try {
+    const c = await api("POST", "/api/campaigns", {
+      name, glossary_text: document.getElementById("glossary").value
+    });
+    window.location = "/campaigns/" + c.id;
+  } catch (e) { document.getElementById("err").textContent = e.message; }
+}
+</script>
+{% endblock %}
+{% endblock %}

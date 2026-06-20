@@ -1,6 +1,7 @@
 import os
 from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fastapi import FastAPI
@@ -26,6 +27,27 @@ def settings(tmp_path: Path) -> Settings:
         tablescribe_db_url=f"sqlite:///{(data_dir / 'test.db').as_posix()}",
         whisper_model=TEST_WHISPER_MODEL,
     )
+
+
+class _EchoAnthropic:
+    """Mock Anthropic client whose response text echoes the prompt it received.
+    Used as the suite-wide safety net so no test ever calls the network."""
+
+    def __init__(self) -> None:
+        self.messages = SimpleNamespace(create=self._create)
+
+    def _create(self, *, model, max_tokens, messages):  # noqa: ANN001
+        prompt = messages[0]["content"]
+        return SimpleNamespace(
+            content=[SimpleNamespace(text=prompt)],
+            usage=SimpleNamespace(input_tokens=len(prompt) // 4, output_tokens=10),
+        )
+
+
+@pytest.fixture(autouse=True)
+def mock_anthropic(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Never construct a real Anthropic client in tests (SPEC section 7.5)."""
+    monkeypatch.setattr("tablescribe.pipeline.recap.get_client", lambda settings: _EchoAnthropic())
 
 
 @pytest.fixture()

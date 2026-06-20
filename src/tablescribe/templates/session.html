@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}{{ session.title }} - TableScribe{% endblock %}
+{% block content %}
+<p class="muted"><a href="/campaigns/{{ session.campaign_id }}">&larr; Campaign</a></p>
+<h1>{{ session.title }}</h1>
+<p>Status: <span id="status" class="badge {{ session.status }}">{{ session.status }}</span></p>
+
+<div class="panel">
+  <h2>Pipeline</h2>
+  <table>
+    <thead><tr><th>Stage</th><th>Status</th><th>Attempts</th><th>Updated</th></tr></thead>
+    <tbody id="jobs"></tbody>
+  </table>
+  <div id="err" class="error"></div>
+  <p id="actions"></p>
+</div>
+
+<div class="panel">
+  <h2>Links</h2>
+  <p>
+    <a class="btn secondary" href="/sessions/{{ session.id }}/transcript">Transcript</a>
+    <a class="btn secondary" href="/sessions/{{ session.id }}/recap">Recap</a>
+  </p>
+</div>
+
+{% block scripts %}
+<script>
+const SESSION_ID = {{ session.id }};
+
+async function refresh() {
+  try {
+    const s = await api("GET", `/api/sessions/${SESSION_ID}`);
+    const status = document.getElementById("status");
+    status.textContent = s.status;
+    status.className = "badge " + s.status;
+
+    const tbody = document.getElementById("jobs");
+    tbody.innerHTML = "";
+    const order = ["preprocess", "transcribe", "attribute", "fuse", "recap"];
+    // Show the latest job per stage.
+    const latest = {};
+    for (const j of s.jobs) latest[j.stage] = j;
+    for (const stage of order) {
+      const j = latest[stage];
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${stage}</td>
+        <td><span class="badge ${j ? j.status : ''}">${j ? j.status : "—"}</span></td>
+        <td>${j ? j.attempts : "—"}</td>
+        <td class="muted">${j ? new Date(j.updated_at).toLocaleString() : "—"}</td>`;
+      tbody.appendChild(tr);
+    }
+
+    const actions = document.getElementById("actions");
+    actions.innerHTML = "";
+    if (s.status === "failed") {
+      const failed = s.jobs.filter(j => j.status === "failed").pop();
+      if (failed) {
+        const pre = document.createElement("pre");
+        pre.className = "muted";
+        pre.style.whiteSpace = "pre-wrap";
+        pre.textContent = (failed.log || "").split("\n").slice(-6).join("\n");
+        document.getElementById("err").innerHTML = "";
+        document.getElementById("err").appendChild(pre);
+      }
+      const btn = document.createElement("button");
+      btn.textContent = "Retry from failed stage";
+      btn.onclick = retry;
+      actions.appendChild(btn);
+    }
+    if (s.status === "processing") setTimeout(refresh, 2000);
+  } catch (e) { document.getElementById("err").textContent = e.message; }
+}
+
+async function retry() {
+  try { await api("POST", `/api/sessions/${SESSION_ID}/retry`); refresh(); }
+  catch (e) { document.getElementById("err").textContent = e.message; }
+}
+
+refresh();
+</script>
+{% endblock %}
+{% endblock %}

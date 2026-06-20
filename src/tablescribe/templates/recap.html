@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Recap - {{ session.title }}{% endblock %}
+{% block content %}
+<p class="muted"><a href="/sessions/{{ session.id }}">&larr; {{ session.title }}</a></p>
+<h1>Recap</h1>
+
+<div class="panel">
+  <p>
+    <button onclick="regenerate()">Regenerate recap</button>
+    <a class="btn secondary" href="/api/sessions/{{ session.id }}/recap.md" download>Download .md</a>
+    {% if recap %}<span class="muted">version {{ recap.version }} · {{ recap.model }}</span>{% endif %}
+  </p>
+  <div id="err" class="error"></div>
+  <div id="msg" class="ok"></div>
+</div>
+
+{% if recap %}
+<div class="recap" id="recap"></div>
+{% else %}
+<div class="panel"><p class="muted">No recap generated yet. Click <em>Regenerate recap</em> once the pipeline has finished.</p></div>
+{% endif %}
+
+{% block scripts %}
+<script>
+const SESSION_ID = {{ session.id }};
+const RECAP_MD = {{ recap_md_json|safe }};
+
+// Minimal, self-contained markdown renderer (headings, bold, italics, lists,
+// blockquotes, paragraphs) — enough for the recap's fixed structure, no build step.
+function renderMarkdown(md) {
+  const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const inline = (s) => esc(s)
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*])\*(?!\*)(.+?)\*/g, "$1<em>$2</em>");
+  const lines = md.split("\n");
+  let html = "", inList = false;
+  const closeList = () => { if (inList) { html += "</ul>"; inList = false; } };
+  for (const raw of lines) {
+    const line = raw.replace(/\s+$/, "");
+    let m;
+    if ((m = line.match(/^(#{1,6})\s+(.*)$/))) {
+      closeList(); const n = m[1].length; html += `<h${n}>${inline(m[2])}</h${n}>`;
+    } else if ((m = line.match(/^[-*]\s+(.*)$/))) {
+      if (!inList) { html += "<ul>"; inList = true; }
+      html += `<li>${inline(m[1])}</li>`;
+    } else if ((m = line.match(/^>\s?(.*)$/))) {
+      closeList(); html += `<blockquote>${inline(m[1])}</blockquote>`;
+    } else if (line.trim() === "") {
+      closeList();
+    } else {
+      closeList(); html += `<p>${inline(line)}</p>`;
+    }
+  }
+  closeList();
+  return html;
+}
+
+if (RECAP_MD !== null) {
+  document.getElementById("recap").innerHTML = renderMarkdown(RECAP_MD);
+}
+
+async function regenerate() {
+  document.getElementById("err").textContent = "";
+  document.getElementById("msg").textContent = "Regenerating…";
+  try {
+    await api("POST", `/api/sessions/${SESSION_ID}/recap`);
+    document.getElementById("msg").textContent = "Recap regeneration enqueued. Reloading shortly…";
+    setTimeout(() => window.location.reload(), 2500);
+  } catch (e) {
+    document.getElementById("msg").textContent = "";
+    document.getElementById("err").textContent = e.message;
+  }
+}
+</script>
+{% endblock %}
+{% endblock %}
