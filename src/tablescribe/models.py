@@ -86,6 +86,8 @@ class Session(Base):
     status: Mapped[SessionStatus] = mapped_column(_enum(SessionStatus), default=SessionStatus.draft)
     started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     notes_text: Mapped[str] = mapped_column(Text, default="")
+    # Random URL-safe secret for the public read-only player share page; null = not shared.
+    share_token: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     campaign: Mapped[Campaign] = relationship(back_populates="sessions")

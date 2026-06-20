@@ -129,6 +129,11 @@ class UtteranceOut(ORMModel):
     source_track_id: int | None
 
 
+class ShareOut(BaseModel):
+    share_token: str | None
+    share_path: str | None  # relative public URL, e.g. /shared/<token>
+
+
 class RecapOut(ORMModel):
     id: int
     session_id: int

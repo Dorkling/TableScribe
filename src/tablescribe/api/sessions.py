@@ -1,5 +1,7 @@
 """Session lifecycle endpoints: create, events, finalize, status, transcript."""
 
+import secrets
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
@@ -23,6 +25,7 @@ from tablescribe.schemas import (
     EventOut,
     SessionCreate,
     SessionOut,
+    ShareOut,
     SpeakerMap,
     UtteranceOut,
     UtterancePatch,
@@ -132,6 +135,24 @@ def retry_session(session_id: int, db: DbSession = Depends(get_db)) -> Session:
     db.commit()
     db.refresh(session)
     return session
+
+
+@router.post("/sessions/{session_id}/share", response_model=ShareOut)
+def share_session(session_id: int, db: DbSession = Depends(get_db)) -> ShareOut:
+    """Create (or return) a read-only public share link for the player handout."""
+    session = get_session_or_404(db, session_id)
+    if not session.share_token:
+        session.share_token = secrets.token_urlsafe(24)
+        db.commit()
+    return ShareOut(share_token=session.share_token, share_path=f"/shared/{session.share_token}")
+
+
+@router.post("/sessions/{session_id}/unshare", response_model=ShareOut)
+def unshare_session(session_id: int, db: DbSession = Depends(get_db)) -> ShareOut:
+    session = get_session_or_404(db, session_id)
+    session.share_token = None
+    db.commit()
+    return ShareOut(share_token=None, share_path=None)
 
 
 @router.get("/sessions/{session_id}/transcript", response_model=list[UtteranceOut])

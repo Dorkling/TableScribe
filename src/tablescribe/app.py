@@ -22,12 +22,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         make_engine(settings.tablescribe_db_url)
     )
 
-    from tablescribe.api import campaigns, recaps, sessions, ui, uploads
+    from tablescribe.api import campaigns, public, recaps, sessions, ui, uploads
 
     application.include_router(campaigns.router)
     application.include_router(sessions.router)
     application.include_router(uploads.router)
     application.include_router(recaps.router)
+    application.include_router(public.router)
     application.include_router(ui.router)
     application.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 

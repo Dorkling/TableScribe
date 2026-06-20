@@ -15,6 +15,12 @@
     <span class="muted">version {{ recap.version }} · {{ recap.model }}</span>
     {% endif %}
   </p>
+  {% if recap and recap.player_markdown %}
+  <p>
+    <button class="secondary" onclick="share()">Share with players</button>
+    <span id="shareLink"></span>
+  </p>
+  {% endif %}
   <div id="err" class="error"></div>
   <div id="msg" class="ok"></div>
 </div>
@@ -67,6 +73,16 @@ function show(which) {
 }
 
 if (RECAP_MD !== null) show("full");
+
+async function share() {
+  document.getElementById("err").textContent = "";
+  try {
+    const r = await api("POST", `/api/sessions/${SESSION_ID}/share`);
+    const url = window.location.origin + r.share_path;
+    document.getElementById("shareLink").innerHTML =
+      `<a href="${url}" target="_blank">${url}</a> <small class="hint">(spoiler-free player handout)</small>`;
+  } catch (e) { document.getElementById("err").textContent = e.message; }
+}
 
 async function regenerate() {
   document.getElementById("err").textContent = "";

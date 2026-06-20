@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% set hide_nav = true %}
+{% block title %}{{ title }} - Player Recap{% endblock %}
+{% block content %}
+<p class="muted">TableScribe · player recap</p>
+{% if handout %}
+<div class="recap" id="recap"></div>
+<p><a class="btn secondary" href="/shared/{{ token }}/handout.md" download>Download .md</a></p>
+{% else %}
+<div class="panel"><p class="muted">The recap for this session isn't ready yet. Check back after your DM has processed it.</p></div>
+{% endif %}
+
+{% block scripts %}
+<script>
+const HANDOUT_MD = {{ handout_json|safe }};
+
+function renderMarkdown(md) {
+  const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const inline = (s) => esc(s)
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*])\*(?!\*)(.+?)\*/g, "$1<em>$2</em>");
+  const lines = md.split("\n");
+  let html = "", inList = false;
+  const closeList = () => { if (inList) { html += "</ul>"; inList = false; } };
+  for (const raw of lines) {
+    const line = raw.replace(/\s+$/, "");
+    let m;
+    if ((m = line.match(/^(#{1,6})\s+(.*)$/))) {
+      closeList(); const n = m[1].length; html += `<h${n}>${inline(m[2])}</h${n}>`;
+    } else if ((m = line.match(/^[-*]\s+(.*)$/))) {
+      if (!inList) { html += "<ul>"; inList = true; }
+      html += `<li>${inline(m[1])}</li>`;
+    } else if ((m = line.match(/^>\s?(.*)$/))) {
+      closeList(); html += `<blockquote>${inline(m[1])}</blockquote>`;
+    } else if (line.trim() === "") {
+      closeList();
+    } else {
+      closeList(); html += `<p>${inline(line)}</p>`;
+    }
+  }
+  closeList();
+  return html;
+}
+
+if (HANDOUT_MD) document.getElementById("recap").innerHTML = renderMarkdown(HANDOUT_MD);
+</script>
+{% endblock %}
+{% endblock %}
