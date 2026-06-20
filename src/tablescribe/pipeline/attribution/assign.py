@@ -27,11 +27,19 @@ from sqlalchemy.orm import Session as DbSession
 
 from tablescribe.config import Settings
 from tablescribe.models import Event, Player, Track, TrackKind, Utterance
+from tablescribe.pipeline.attribution.embeddings import (
+    SpeakerClusterer,
+    SpeakerEmbedder,
+    default_embedder,
+    load_wav_mono16k,
+    slice_window,
+)
 from tablescribe.pipeline.attribution.intervals import (
     SpeakingInterval,
     build_intervals,
     player_label,
 )
+from tablescribe.pipeline.preprocess import normalized_path
 from tablescribe.pipeline.transcribe import transcript_path
 
 GAP_MS = 1200
@@ -244,6 +252,48 @@ def mixed_track_utterances(
     return utterances
 
 
+# ------------------------------------------------- solo diarization mode
+
+
+def make_embedder(settings: Settings) -> SpeakerEmbedder:
+    """Indirection so tests can inject a fake embedder (no sherpa / no network)."""
+    return default_embedder(settings)
+
+
+def diarize_track_utterances(
+    session_id: int,
+    track: Track,
+    segments: list[dict],
+    audio,
+    rate: int,
+    clusterer: SpeakerClusterer,
+    embedder: SpeakerEmbedder,
+) -> list[Utterance]:
+    """Group the mixed track's words into utterances and label each with a
+    clustered 'Speaker N' from its voice embedding. No roster mapping here; the
+    operator maps Speaker N -> player in the UI afterwards."""
+    words = [word for segment in segments for word in segment["words"]]
+    utterances: list[Utterance] = []
+    for group in group_words(words):
+        t0_ms = group[0]["t0_ms"]
+        t1_ms = group[-1]["t1_ms"]
+        window = slice_window(audio, rate, t0_ms, t1_ms)
+        label, similarity = clusterer.assign(embedder.embed(window))
+        utterances.append(
+            Utterance(
+                session_id=session_id,
+                t0_ms=t0_ms,
+                t1_ms=t1_ms,
+                player_id=None,
+                speaker_label=label or UNKNOWN,
+                text=" ".join(word["text"] for word in group),
+                confidence=round(min(max(similarity, 0.0), 1.0), 4) if label else 0.0,
+                source_track_id=track.id,
+            )
+        )
+    return utterances
+
+
 def run(db: DbSession, session_id: int, settings: Settings) -> None:
     # Idempotent: clean overwrite of any previous attribution pass.
     db.execute(delete(Utterance).where(Utterance.session_id == session_id))
@@ -268,13 +318,33 @@ def run(db: DbSession, session_id: int, settings: Settings) -> None:
                 .where(Event.session_id == session_id, Event.type == "speaking")
                 .order_by(Event.ts_ms)
             ).all()
-            intervals = build_intervals(list(speaking_events), list(players), settings.pad_start_ms)
             segments = load_track_segments(settings, session_id, track.id)
-            utterances.extend(
-                mixed_track_utterances(
-                    session_id, track, segments, intervals, players_by_id, settings.snap_ms
+            if speaking_events:
+                # Mixed plus intervals mode (Discord SPEAKING_START/STOP).
+                intervals = build_intervals(
+                    list(speaking_events), list(players), settings.pad_start_ms
                 )
-            )
+                utterances.extend(
+                    mixed_track_utterances(
+                        session_id, track, segments, intervals, players_by_id, settings.snap_ms
+                    )
+                )
+            else:
+                # Solo diarization mode: one mixed track, no intervals. Cluster
+                # voice embeddings into Speaker N; the operator maps them to the
+                # roster afterwards.
+                audio, rate = load_wav_mono16k(
+                    normalized_path(settings.tablescribe_data_dir, track)
+                )
+                clusterer = SpeakerClusterer(
+                    threshold=settings.speaker_similarity_threshold,
+                    max_speakers=settings.speaker_max_speakers,
+                )
+                utterances.extend(
+                    diarize_track_utterances(
+                        session_id, track, segments, audio, rate, clusterer, make_embedder(settings)
+                    )
+                )
     db.add_all(utterances)
 
 

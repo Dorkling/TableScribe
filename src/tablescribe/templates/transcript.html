@@ -4,11 +4,19 @@
 <p class="muted"><a href="/sessions/{{ session.id }}">&larr; {{ session.title }}</a></p>
 <h1>Transcript</h1>
 
+<div class="panel" id="mapPanel" style="display:none">
+  <h2>Map diarized speakers</h2>
+  <small class="hint">This session was auto-diarized. Assign each detected voice to a roster player; it updates every line for that speaker.</small>
+  <div id="mapRows"></div>
+</div>
+
 <div class="panel">
   <div class="row">
     <div><label for="filter">Filter by speaker</label>
       <select id="filter" onchange="render()"><option value="">All speakers</option></select>
     </div>
+    <div style="flex:2"><label for="search">Search text</label>
+      <input type="text" id="search" placeholder="search the transcript…" oninput="render()"></div>
   </div>
   <div id="err" class="error"></div>
   <div id="list"></div>
@@ -37,10 +45,12 @@ function playerOptions(selectedId) {
 
 function render() {
   const filter = document.getElementById("filter").value;
+  const search = document.getElementById("search").value.trim().toLowerCase();
   const list = document.getElementById("list");
   list.innerHTML = "";
   for (const u of utterances) {
     if (filter && String(u.player_id) !== filter) continue;
+    if (search && !u.text.toLowerCase().includes(search)) continue;
     const div = document.createElement("div");
     div.className = "utterance" + (u.confidence < 0.99 ? " lowconf" : "");
     const sel = `<select onchange="reassign(${u.id}, this.value)">${playerOptions(u.player_id)}</select>`;
@@ -75,10 +85,47 @@ function fillFilter() {
   }
 }
 
+function buildSpeakerMap() {
+  // Show the mapping panel only when there are unmapped diarized "Speaker N" labels.
+  const labels = [...new Set(
+    utterances.filter(u => u.player_id === null && /^Speaker \d+$/.test(u.speaker_label))
+              .map(u => u.speaker_label)
+  )].sort();
+  const panel = document.getElementById("mapPanel");
+  const rows = document.getElementById("mapRows");
+  rows.innerHTML = "";
+  if (!labels.length) { panel.style.display = "none"; return; }
+  panel.style.display = "";
+  for (const label of labels) {
+    const count = utterances.filter(u => u.speaker_label === label).length;
+    const div = document.createElement("div");
+    div.className = "row";
+    div.style.marginBottom = "0.4rem";
+    div.innerHTML = `<div style="flex:0 0 9rem"><strong>${label}</strong> <span class="muted">(${count} lines)</span></div>
+      <div style="flex:2"><select>${playerOptions(null)}</select></div>
+      <div style="flex:0"><button class="secondary">Assign all</button></div>`;
+    const sel = div.querySelector("select");
+    div.querySelector("button").onclick = () => mapSpeaker(label, sel.value);
+    rows.appendChild(div);
+  }
+}
+
+async function mapSpeaker(label, value) {
+  document.getElementById("err").textContent = "";
+  try {
+    await api("POST", `/api/sessions/${SESSION_ID}/map-speaker`, {
+      speaker_label: label, player_id: value ? parseInt(value) : null
+    });
+    await load();
+  } catch (e) { document.getElementById("err").textContent = e.message; }
+}
+
 async function load() {
   try {
     utterances = await api("GET", `/api/sessions/${SESSION_ID}/transcript`);
+    document.getElementById("filter").innerHTML = '<option value="">All speakers</option>';
     fillFilter();
+    buildSpeakerMap();
     render();
   } catch (e) { document.getElementById("err").textContent = e.message; }
 }

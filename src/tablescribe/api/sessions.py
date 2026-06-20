@@ -23,6 +23,7 @@ from tablescribe.schemas import (
     EventOut,
     SessionCreate,
     SessionOut,
+    SpeakerMap,
     UtteranceOut,
     UtterancePatch,
 )
@@ -89,21 +90,13 @@ def validate_finalize(db: DbSession, session: Session) -> str | None:
     if not mixed:
         return (
             "Session has no audio: upload one or more speaker/operator_mic tracks, "
-            "or one mixed track plus speaking events."
+            "or one mixed track (speaking events optional; without them speakers are "
+            "diarized automatically)."
         )
     if len(mixed) > 1:
         return f"Session has {len(mixed)} mixed tracks; exactly one is required."
-    has_speaking = (
-        db.scalars(
-            select(Event).where(Event.session_id == session.id, Event.type == "speaking").limit(1)
-        ).first()
-        is not None
-    )
-    if not has_speaking:
-        return (
-            "Session has a mixed track but no speaking events; upload a speaking-events "
-            "log so speech can be attributed."
-        )
+    # A lone mixed track is valid: with speaking events it uses interval
+    # attribution, without them it falls back to embedding diarization.
     return None
 
 
@@ -149,6 +142,32 @@ def get_transcript(session_id: int, db: DbSession = Depends(get_db)) -> list[Utt
             select(Utterance).where(Utterance.session_id == session_id).order_by(Utterance.t0_ms)
         )
     )
+
+
+@router.post("/sessions/{session_id}/map-speaker", response_model=int)
+def map_speaker(session_id: int, body: SpeakerMap, db: DbSession = Depends(get_db)) -> int:
+    """Assign every utterance carrying speaker_label to a player (or clear it).
+    Returns the number of utterances updated. Used to map diarized 'Speaker N'
+    labels onto the roster in one action."""
+    get_session_or_404(db, session_id)
+    display = ""
+    new_player_id: int | None = None
+    if body.player_id is not None:
+        player = db.get(Player, body.player_id)
+        if player is None:
+            raise HTTPException(status_code=404, detail="Player not found")
+        new_player_id, display = player.id, player.display_name
+    rows = db.scalars(
+        select(Utterance).where(
+            Utterance.session_id == session_id, Utterance.speaker_label == body.speaker_label
+        )
+    ).all()
+    for utterance in rows:
+        utterance.player_id = new_player_id
+        if new_player_id is not None:
+            utterance.speaker_label = display
+    db.commit()
+    return len(rows)
 
 
 @router.patch("/utterances/{utterance_id}", response_model=UtteranceOut)

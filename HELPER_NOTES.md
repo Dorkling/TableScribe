@@ -17,6 +17,23 @@ Agent-maintained list of VERIFY-AT-RUNTIME items and open questions for the huma
    (SPEC section 15, item 3). They live behind the `windows` optional extra in
    `helper/pyproject.toml` (`pip install -e helper[windows]`).
 
+## DM-feature additions (post-v1, owner-approved out-of-spec)
+
+- **Speaker-embedding diarization (`embeddings.py`).** Promoted from the spec's
+  v2 stub to a real diarizer (ported from the Live Transcriber's
+  `SpeakerRegistry`). New deps: `sherpa-onnx`, `numpy` (numpy was already a
+  faster-whisper transitive dep; now explicit for embedding math). The WeSpeaker
+  model downloads to `data/models/speaker_embedding.onnx` on first use; the URL
+  and thresholds are config (`SPEAKER_*`). CI never downloads it: clustering is
+  unit-tested with a fake embedder, and the embedder is injected via
+  `assign.make_embedder`. **VERIFY-AT-RUNTIME:** confirm the chosen WeSpeaker
+  model URL/accuracy on the owner's real recordings and tune
+  `SPEAKER_SIMILARITY_THRESHOLD` / `SPEAKER_MAX_SPEAKERS`.
+- **Solo diarization mode.** A lone `mixed` track with no speaking events now
+  finalizes; attribution diarizes voices into `Speaker N` labels, which the
+  operator maps to the roster via `POST /api/sessions/{id}/map-speaker` (and the
+  transcript UI's "Map diarized speakers" panel).
+
 ## M5 implementation decisions (simplest-option notes)
 
 - **Chunk endpoint shape.** `POST /api/sessions/{id}/chunks` takes the spec's

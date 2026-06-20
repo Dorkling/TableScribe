@@ -21,6 +21,15 @@ class Settings(BaseSettings):
     snap_ms: int = 750
     helper_discord_client_id: str = ""
 
+    # Speaker-embedding diarization (solo mixed-track mode, no Discord intervals).
+    # The WeSpeaker model is downloaded on first use to the data dir.
+    speaker_model_url: str = (
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
+        "speaker-recongition-models/3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx"
+    )
+    speaker_similarity_threshold: float = 0.45
+    speaker_max_speakers: int = 8
+
 
 @lru_cache
 def get_settings() -> Settings:

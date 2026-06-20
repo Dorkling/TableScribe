@@ -97,11 +97,10 @@ def test_finalize_validation_failures(client: TestClient) -> None:
     assert resp.status_code == 422
     assert "no audio" in resp.json()["detail"]
 
+    # A lone mixed track with no speaking events is now valid (diarization mode).
     mixed_only = make_session(client, campaign_id)
     assert upload_track(client, mixed_only, "mixed").status_code == 200
-    resp = client.post(f"/api/sessions/{mixed_only}/finalize")
-    assert resp.status_code == 422
-    assert "speaking" in resp.json()["detail"]
+    assert client.post(f"/api/sessions/{mixed_only}/finalize").status_code == 200
 
     two_mixed = make_session(client, campaign_id)
     assert upload_track(client, two_mixed, "mixed").status_code == 200

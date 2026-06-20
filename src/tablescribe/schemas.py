@@ -109,6 +109,13 @@ class UtterancePatch(BaseModel):
     player_id: int | None
 
 
+class SpeakerMap(BaseModel):
+    """Bulk-assign every utterance with a given speaker_label to one player."""
+
+    speaker_label: str
+    player_id: int | None
+
+
 class UtteranceOut(ORMModel):
     id: int
     session_id: int
