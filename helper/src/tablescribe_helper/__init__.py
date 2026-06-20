@@ -1,0 +1,1 @@
+"""TableScribe desktop capture helper."""

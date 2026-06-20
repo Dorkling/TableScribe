@@ -21,10 +21,17 @@ dependencies = [
 dev = [
     "pytest==9.0.3",
     "ruff==0.15.17",
+    "tablescribe-helper",
 ]
 
 [tool.uv]
 add-bounds = "exact"
+
+[tool.uv.workspace]
+members = ["helper"]
+
+[tool.uv.sources]
+tablescribe-helper = { workspace = true }
 
 [build-system]
 requires = ["hatchling==1.27.0"]
