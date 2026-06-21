@@ -6,6 +6,7 @@ requires-python = ">=3.9"
 dependencies = [
     "httpx==0.28.1",
     "websockets==15.0.1",
+    "numpy==2.4.6",
 ]
 
 # Windows-only audio capture deps. NOT installed in CI; the Sim implementations

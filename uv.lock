@@ -828,6 +828,7 @@ version = "0.1.0"
 source = { editable = "helper" }
 dependencies = [
     { name = "httpx" },
+    { name = "numpy" },
     { name = "websockets" },
 ]
 
@@ -840,6 +841,7 @@ windows = [
 [package.metadata]
 requires-dist = [
     { name = "httpx", specifier = "==0.28.1" },
+    { name = "numpy", specifier = "==2.4.6" },
     { name = "pyaudiowpatch", marker = "extra == 'windows'", specifier = "==0.2.12.7" },
     { name = "sounddevice", marker = "extra == 'windows'", specifier = "==0.5.1" },
     { name = "websockets", specifier = "==15.0.1" },

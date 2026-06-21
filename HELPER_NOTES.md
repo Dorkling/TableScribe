@@ -33,6 +33,17 @@ Agent-maintained list of VERIFY-AT-RUNTIME items and open questions for the huma
   finalizes; attribution diarizes voices into `Speaker N` labels, which the
   operator maps to the roster via `POST /api/sessions/{id}/map-speaker` (and the
   transcript UI's "Map diarized speakers" panel).
+- **Discord-free helper recording (`tablescribe-helper record-local`).** Captures
+  one device (WASAPI loopback by default) into a single `mixed` track and
+  finalizes into diarization mode — no Discord, no per-speaker tracks. The
+  capture (`WindowsLoopback`) is Windows-only and **VERIFY-AT-RUNTIME**: smoke
+  -test on the owner's machine. CI tests the path with `SimAudio` + an injected
+  fake embedder. The shared `run_record_local` is the same uploader code path.
+- **Player share links & extras.** `POST /api/sessions/{id}/share` creates a
+  public `/shared/{token}` page exposing only the spoiler-free player handout.
+  Recaps now include a DM "Loose Ends & Next-Session Prep" section plus a
+  derived player handout; campaigns have an LLM "story so far" and heuristic
+  glossary suggestions.
 
 ## M5 implementation decisions (simplest-option notes)
 

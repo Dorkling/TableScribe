@@ -8,6 +8,8 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
+
 CHUNK_MS = 30_000  # 30-second chunks, per SPEC section 10
 
 
@@ -67,27 +69,94 @@ class SimAudio(AudioCapture):
         self._stopped = True
 
 
+def _pcm16_to_wav(frames: bytes, channels: int, rate: int) -> bytes:
+    """Wrap interleaved 16-bit PCM as a standalone mono WAV (down-mixing if needed)."""
+    if channels > 1:
+        samples = np.frombuffer(frames, dtype=np.int16).reshape(-1, channels)
+        mono = samples.mean(axis=1).astype(np.int16).tobytes()
+    else:
+        mono = frames
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(rate)
+        out.writeframes(mono)
+    return buf.getvalue()
+
+
 class WindowsLoopback(AudioCapture):
     """System-loopback capture via PyAudioWPatch (WASAPI loopback on the default
-    output device) for the `mixed` track. Windows-only; excluded from CI and
-    smoke-tested manually by the owner (SPEC sections 2, 10, 15).
-
-    The optional `mic_device` captures the operator's microphone via sounddevice
-    as the `operator_mic` track.
+    output device) for the `mixed` track. This is the Discord-free single-source
+    path: capture everyone the operator can hear into one mixed track, then let
+    the server diarize speakers. Windows-only; excluded from CI and smoke-tested
+    manually by the owner (SPEC sections 2, 10, 15).
     """
 
-    def __init__(self, chunk_ms: int = CHUNK_MS, mic_device: int | None = None) -> None:
+    def __init__(self, chunk_ms: int = CHUNK_MS, device_index: int | None = None) -> None:
         self.chunk_ms = chunk_ms
-        self.mic_device = mic_device
+        self.device_index = device_index
         self._stopped = False
 
-    def chunks(self) -> Iterator[AudioChunk]:  # pragma: no cover - Windows only
-        raise NotImplementedError(
-            "WindowsLoopback requires the 'windows' extra (pyaudiowpatch); "
-            "it is smoke-tested manually on Windows. Use SimAudio in CI."
-        )
+    def _resolve_loopback(self, pa):  # pragma: no cover - Windows/audio only
+        import pyaudiowpatch as pyaudio
 
-    def stop(self) -> None:  # pragma: no cover - Windows only
+        if self.device_index is not None:
+            return pa.get_device_info_by_index(self.device_index)
+        wasapi = pa.get_host_api_info_by_type(pyaudio.paWASAPI)
+        speakers = pa.get_device_info_by_index(wasapi["defaultOutputDevice"])
+        if not speakers.get("isLoopbackDevice"):
+            for loopback in pa.get_loopback_device_info_generator():
+                if speakers["name"] in loopback["name"]:
+                    return loopback
+        return speakers
+
+    def chunks(self) -> Iterator[AudioChunk]:  # pragma: no cover - Windows/audio only
+        try:
+            import pyaudiowpatch as pyaudio
+        except ImportError as exc:
+            raise NotImplementedError(
+                "WindowsLoopback requires the 'windows' extra (pyaudiowpatch); use SimAudio in CI."
+            ) from exc
+
+        pa = pyaudio.PyAudio()
+        try:
+            device = self._resolve_loopback(pa)
+            rate = int(device["defaultSampleRate"])
+            channels = int(device["maxInputChannels"])
+            frames_per_chunk = int(rate * self.chunk_ms / 1000)
+            stream = pa.open(
+                format=pyaudio.paInt16,
+                channels=channels,
+                rate=rate,
+                frames_per_buffer=4096,
+                input=True,
+                input_device_index=device["index"],
+            )
+            try:
+                seq = 0
+                while not self._stopped:
+                    needed = frames_per_chunk
+                    buf = bytearray()
+                    while needed > 0 and not self._stopped:
+                        block = min(4096, needed)
+                        buf.extend(stream.read(block, exception_on_overflow=False))
+                        needed -= block
+                    if not buf:
+                        break
+                    yield AudioChunk(
+                        seq=seq,
+                        t0_ms=seq * self.chunk_ms,
+                        wav_bytes=_pcm16_to_wav(bytes(buf), channels, rate),
+                    )
+                    seq += 1
+            finally:
+                stream.stop_stream()
+                stream.close()
+        finally:
+            pa.terminate()
+
+    def stop(self) -> None:
         self._stopped = True
 
 

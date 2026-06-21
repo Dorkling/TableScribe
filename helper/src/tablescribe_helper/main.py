@@ -9,7 +9,7 @@ import json
 import sys
 from pathlib import Path
 
-from tablescribe_helper.capture import CHUNK_MS, SimAudio
+from tablescribe_helper.capture import CHUNK_MS, AudioCapture, SimAudio
 from tablescribe_helper.rpc import SimRPC
 from tablescribe_helper.uploader import Uploader
 
@@ -78,6 +78,25 @@ def run_simulate(
     return session_id
 
 
+def run_record_local(
+    uploader: Uploader,
+    capture: AudioCapture,
+    campaign_id: int,
+    *,
+    title: str = "Live session",
+) -> int:
+    """Discord-free single-source recording: capture one device into one mixed
+    track and finalize. With no speaking events, the server diarizes speakers
+    and the operator maps them to the roster afterwards. Returns the session id."""
+    session_id = uploader.create_session(campaign_id, title)
+    for chunk in capture.chunks():
+        uploader.upload_chunk(
+            session_id, "mixed", chunk.seq, chunk.t0_ms, chunk.wav_bytes, kind="mixed"
+        )
+    uploader.finalize(session_id)
+    return session_id
+
+
 def cmd_devices(_args: argparse.Namespace) -> int:
     from tablescribe_helper.capture import list_devices
 
@@ -97,6 +116,25 @@ def cmd_record(args: argparse.Namespace) -> int:  # pragma: no cover - Windows/i
 
     rpc = DiscordRPC(args.client_id or "")
     rpc.connect()  # raises NotImplementedError until the handshake is verified
+    return 0
+
+
+def cmd_record_local(args: argparse.Namespace) -> int:  # pragma: no cover - Windows/audio only
+    from tablescribe_helper.capture import WindowsLoopback
+
+    print(RECORDING_NOTICE)
+    print(f"Ready-to-paste notice: {RECORDING_NOTICE!r}")
+    print("Recording system audio. Press Ctrl-C to stop and finalize.")
+    capture = WindowsLoopback(device_index=args.device)
+    uploader = Uploader(args.server, args.token)
+    try:
+        import signal
+
+        signal.signal(signal.SIGINT, lambda *_: capture.stop())
+        session_id = run_record_local(uploader, capture, args.campaign, title=args.title)
+        print(f"Session ready: {uploader.session_url(session_id)}")
+    finally:
+        uploader.close()
     return 0
 
 
@@ -129,6 +167,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_record.add_argument("--operator-mic", dest="operator_mic", default=None)
     p_record.add_argument("--client-id", dest="client_id", default=None)
     p_record.set_defaults(func=cmd_record)
+
+    p_local = sub.add_parser(
+        "record-local",
+        help="Discord-free: record one device to a mixed track and diarize",
+    )
+    p_local.add_argument("--server", required=True)
+    p_local.add_argument("--token", required=True)
+    p_local.add_argument("--campaign", type=int, required=True)
+    p_local.add_argument("--title", default="Live session")
+    p_local.add_argument("--device", type=int, default=None, help="loopback device index")
+    p_local.set_defaults(func=cmd_record_local)
 
     p_sim = sub.add_parser("simulate", help="replay a fixture dir through the uploader")
     p_sim.add_argument("--server", required=True)
