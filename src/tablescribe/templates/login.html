@@ -1,15 +1,18 @@
 {% extends "base.html" %}
 {% set hide_nav = true %}
-{% block title %}Log in - TableScribe{% endblock %}
+{% block title %}Enter - TableScribe{% endblock %}
 {% block content %}
-<div class="login-wrap panel">
+<div class="hero">
+  <img class="crest" src="/static/favicon.svg" alt="TableScribe">
   <h1>TableScribe</h1>
-  <p class="muted">Enter the shared access token.</p>
-  {% if error %}<div class="flash error">{{ error }}</div>{% endif %}
-  <form method="post" action="/login">
-    <label for="token">Access token</label>
-    <input type="password" id="token" name="token" autofocus required>
-    <p><button type="submit">Enter</button></p>
-  </form>
+  <p class="sub">Turn the chaos of your tabletop session into a polished recap — automatically attributed, ready to read aloud next week.</p>
+  <div class="panel login-card">
+    {% if error %}<div class="flash error">{{ error }}</div>{% endif %}
+    <form method="post" action="/login">
+      <label for="token">Access token</label>
+      <input type="password" id="token" name="token" autofocus required placeholder="speak, friend, and enter">
+      <p style="margin-bottom:0"><button type="submit" style="width:100%">Enter the table</button></p>
+    </form>
+  </div>
 </div>
 {% endblock %}

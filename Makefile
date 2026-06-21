@@ -1,4 +1,4 @@
-.PHONY: check test fixtures dev fmt
+.PHONY: check test fixtures dev fmt up down logs seed
 
 check:
 	uv run ruff check .
@@ -17,3 +17,17 @@ dev:
 fmt:
 	uv run ruff format .
 	uv run ruff check --fix .
+
+# ---- deployment (Docker) ----
+up:                 ## build + start api and worker (http://localhost:8000)
+	docker compose up --build -d
+	@echo "TableScribe running at http://localhost:8000  (token from your .env)"
+
+down:               ## stop the stack
+	docker compose down
+
+logs:               ## tail logs
+	docker compose logs -f
+
+seed:               ## create a demo campaign + roster against a running server
+	uv run python scripts/seed_demo.py
