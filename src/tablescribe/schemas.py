@@ -46,6 +46,7 @@ class CampaignOut(ORMModel):
     id: int
     name: str
     glossary_text: str
+    story_so_far: str = ""
     created_at: datetime
     players: list[PlayerOut] = []
 

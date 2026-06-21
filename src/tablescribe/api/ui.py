@@ -77,7 +77,12 @@ def campaign_detail_page(request: Request, campaign_id: int, db: DbSession = Dep
     return templates.TemplateResponse(
         request,
         "campaign.html",
-        {"campaign": campaign, "players": campaign.players, "sessions": sessions},
+        {
+            "campaign": campaign,
+            "players": campaign.players,
+            "sessions": sessions,
+            "story_md_json": json.dumps(campaign.story_so_far or None),
+        },
     )
 
 

@@ -110,6 +110,25 @@ verbatim with their timestamps and speaker attribution. Do not editorialize
 and do not omit names or numbers.
 """
 
+STORY_PROMPT_TEMPLATE = """\
+You are maintaining the running "story so far" for a tabletop RPG campaign.
+
+CAMPAIGN: {campaign_name}
+GLOSSARY (names and terms that appear in this campaign):
+{glossary}
+
+Below are the session recaps in chronological order.
+
+SESSION RECAPS:
+{recaps}
+
+Write a cohesive "Story So Far" for the whole campaign to date, in past tense
+and in-world voice, 200 to 500 words, that a returning player could read to
+remember everything important across all sessions. End with a short
+"## Current Situation" paragraph describing where things stand right now. Do
+not invent events that are not supported by the recaps.
+"""
+
 THIRTY_MINUTES_MS = 30 * 60 * 1000
 TIMESTAMP_RE = re.compile(r"^\[(\d{2}):(\d{2}):(\d{2})\]")
 MARKER_RE = re.compile(r"^\[\d{2}:\d{2}:\d{2}\] >>> MARKER:")
@@ -244,6 +263,18 @@ def generate_recap(
 
     total_usage["prompt_version"] = PROMPT_VERSION
     return markdown, handout, total_usage
+
+
+def generate_story(
+    client: Any, settings: Settings, campaign: Campaign, recap_markdowns: list[str]
+) -> tuple[str, dict[str, int]]:
+    """Produce a campaign-level 'story so far' from the per-session recaps."""
+    joined = "\n\n---\n\n".join(recap_markdowns)
+    prompt = STORY_PROMPT_TEMPLATE.format(
+        campaign_name=campaign.name, glossary=campaign.glossary_text, recaps=joined
+    )
+    markdown, usage = call_model(client, settings.recap_model, prompt)
+    return markdown, usage
 
 
 def run(db: DbSession, session_id: int, settings: Settings) -> None:

@@ -36,6 +36,20 @@
   <h2>Glossary</h2>
   <textarea id="glossary">{{ campaign.glossary_text }}</textarea>
   <p><button onclick="saveGlossary()">Save glossary</button> <span id="glossMsg" class="ok"></span></p>
+  <div id="suggestWrap" style="margin-top:0.5rem">
+    <button class="secondary" onclick="loadSuggestions()">Suggest terms from recaps</button>
+    <div id="suggestions" style="margin-top:0.4rem"></div>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>Story so far</h2>
+  <p>
+    <button onclick="regenerateStory()">Regenerate story so far</button>
+    <span id="storyMsg" class="ok"></span>
+  </p>
+  <div id="story" class="recap" {% if not campaign.story_so_far %}style="display:none"{% endif %}></div>
+  {% if not campaign.story_so_far %}<p class="muted" id="storyEmpty">No story yet. Generate it once at least one session has a recap.</p>{% endif %}
 </div>
 
 <div class="panel">
@@ -61,6 +75,56 @@
 {% block scripts %}
 <script>
 const CAMPAIGN_ID = {{ campaign.id }};
+const STORY_MD = {{ story_md_json|safe }};
+
+function renderMd(md) {
+  const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return md.split("\n").map(l => {
+    const h = l.match(/^(#{1,6})\s+(.*)$/);
+    if (h) return `<h${h[1].length}>${esc(h[2])}</h${h[1].length}>`;
+    return l.trim() ? `<p>${esc(l)}</p>` : "";
+  }).join("");
+}
+if (STORY_MD) document.getElementById("story").innerHTML = renderMd(STORY_MD);
+
+async function regenerateStory() {
+  document.getElementById("storyMsg").textContent = "Generating…";
+  document.getElementById("rosterErr").textContent = "";
+  try {
+    const c = await api("POST", `/api/campaigns/${CAMPAIGN_ID}/story`);
+    const el = document.getElementById("story");
+    el.style.display = "";
+    el.innerHTML = renderMd(c.story_so_far);
+    const empty = document.getElementById("storyEmpty");
+    if (empty) empty.remove();
+    document.getElementById("storyMsg").textContent = "Updated.";
+  } catch (e) {
+    document.getElementById("storyMsg").textContent = "";
+    document.getElementById("rosterErr").textContent = e.message;
+  }
+}
+
+async function loadSuggestions() {
+  const box = document.getElementById("suggestions");
+  box.textContent = "Scanning recaps…";
+  try {
+    const terms = await api("GET", `/api/campaigns/${CAMPAIGN_ID}/glossary-suggestions`);
+    box.innerHTML = "";
+    if (!terms.length) { box.innerHTML = '<span class="muted">No new terms found.</span>'; return; }
+    for (const term of terms) {
+      const chip = document.createElement("button");
+      chip.className = "secondary";
+      chip.style.margin = "0.15rem";
+      chip.textContent = "+ " + term;
+      chip.onclick = () => {
+        const ta = document.getElementById("glossary");
+        ta.value = (ta.value.trim() ? ta.value.trim() + ", " : "") + term;
+        chip.remove();
+      };
+      box.appendChild(chip);
+    }
+  } catch (e) { box.textContent = e.message; }
+}
 
 function addRow() {
   const tr = document.createElement("tr");
